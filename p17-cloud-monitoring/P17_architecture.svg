@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="640" viewBox="0 0 1100 640" font-family="Arial, Helvetica, sans-serif">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#444"/></marker></defs>
+<rect width="1100" height="640" fill="white"/>
+<text x="550" y="36" text-anchor="middle" font-size="20" font-weight="bold" fill="#14294B">P17 – Cloud Monitoring and Incident Dashboard: initial architecture</text>
+<rect x="252" y="70" width="808" height="460" rx="14" fill="none" stroke="#888" stroke-dasharray="7 5"/>
+<text x="267" y="92" font-size="13" fill="#555">Local machine – simulation mode (Python 3, no real cloud account)</text>
+<rect x="20" y="255" width="150" height="80" rx="8" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="1.2"/>
+<text x="95.0" y="275" text-anchor="middle" font-size="14" font-weight="bold" fill="#2C2C2A">Cloud administrator</text>
+<text x="95.0" y="293" text-anchor="middle" font-size="11.5" fill="#5F5E5A">Uses the dashboard</text>
+<text x="95.0" y="308" text-anchor="middle" font-size="11.5" fill="#5F5E5A">in a browser</text>
+<rect x="275" y="240" width="210" height="110" rx="8" fill="#E6F1FB" stroke="#185FA5" stroke-width="1.2"/>
+<text x="380.0" y="260" text-anchor="middle" font-size="14" font-weight="bold" fill="#0C447C">app.py – Dashboard</text>
+<text x="380.0" y="278" text-anchor="middle" font-size="11.5" fill="#185FA5">Streamlit + Plotly</text>
+<text x="380.0" y="293" text-anchor="middle" font-size="11.5" fill="#185FA5">Charts, threshold controls,</text>
+<text x="380.0" y="308" text-anchor="middle" font-size="11.5" fill="#185FA5">alert log, incident view</text>
+<text x="380.0" y="323" text-anchor="middle" font-size="11.5" fill="#185FA5">Owner: Mohammed Alfreihat</text>
+<rect x="570" y="105" width="220" height="100" rx="8" fill="#EEEDFE" stroke="#534AB7" stroke-width="1.2"/>
+<text x="680.0" y="125" text-anchor="middle" font-size="14" font-weight="bold" fill="#3C3489">generator.py – Metrics</text>
+<text x="680.0" y="143" text-anchor="middle" font-size="11.5" fill="#534AB7">CPU, memory, latency, uptime</text>
+<text x="680.0" y="158" text-anchor="middle" font-size="11.5" fill="#534AB7">per minute, 3 fictional servers</text>
+<text x="680.0" y="173" text-anchor="middle" font-size="11.5" fill="#534AB7">+ injected problems</text>
+<text x="680.0" y="188" text-anchor="middle" font-size="11.5" fill="#534AB7">Owner: Raneem Alquran</text>
+<rect x="570" y="245" width="220" height="100" rx="8" fill="#EEEDFE" stroke="#534AB7" stroke-width="1.2"/>
+<text x="680.0" y="265" text-anchor="middle" font-size="14" font-weight="bold" fill="#3C3489">alerts.py – Alert engine</text>
+<text x="680.0" y="283" text-anchor="middle" font-size="11.5" fill="#534AB7">Threshold + duration rule</text>
+<text x="680.0" y="298" text-anchor="middle" font-size="11.5" fill="#534AB7">(e.g. CPU &gt; 90% for 5 min)</text>
+<text x="680.0" y="313" text-anchor="middle" font-size="11.5" fill="#534AB7">Rejects invalid input</text>
+<text x="680.0" y="328" text-anchor="middle" font-size="11.5" fill="#534AB7">Owner: Mariam Adous</text>
+<rect x="570" y="400" width="220" height="100" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1.2"/>
+<text x="680.0" y="420" text-anchor="middle" font-size="14" font-weight="bold" fill="#085041">incidents.py – Incidents</text>
+<text x="680.0" y="438" text-anchor="middle" font-size="11.5" fill="#0F6E56">Alert kept separate from</text>
+<text x="680.0" y="453" text-anchor="middle" font-size="11.5" fill="#0F6E56">likely cause + investigation</text>
+<text x="680.0" y="468" text-anchor="middle" font-size="11.5" fill="#0F6E56">steps; status tracking</text>
+<text x="680.0" y="483" text-anchor="middle" font-size="11.5" fill="#0F6E56">Owner: Mahmod Shaban</text>
+<rect x="855" y="415" width="185" height="70" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1.2"/>
+<text x="947.5" y="435" text-anchor="middle" font-size="14" font-weight="bold" fill="#085041">monitoring.db</text>
+<text x="947.5" y="453" text-anchor="middle" font-size="11.5" fill="#0F6E56">SQLite incident history</text>
+<text x="947.5" y="468" text-anchor="middle" font-size="11.5" fill="#0F6E56">(survives restart)</text>
+<rect x="855" y="105" width="185" height="110" rx="8" fill="#FAEEDA" stroke="#854F0B" stroke-width="1.2"/>
+<text x="947.5" y="125" text-anchor="middle" font-size="14" font-weight="bold" fill="#633806">Verification</text>
+<text x="947.5" y="143" text-anchor="middle" font-size="11.5" fill="#854F0B">tests/ – 6 test cases</text>
+<text x="947.5" y="158" text-anchor="middle" font-size="11.5" fill="#854F0B">experiment.py – compare</text>
+<text x="947.5" y="173" text-anchor="middle" font-size="11.5" fill="#854F0B">with manual baseline</text>
+<text x="947.5" y="188" text-anchor="middle" font-size="11.5" fill="#854F0B">(check every 60 min)</text>
+<polyline points="170,285 273,285" fill="none" stroke="#444" stroke-width="1.3"  marker-end="url(#a)"/>
+<text x="211" y="277" text-anchor="middle" font-size="11" fill="#333" paint-order="stroke" stroke="white" stroke-width="3">thresholds</text>
+<polyline points="275,315 172,315" fill="none" stroke="#444" stroke-width="1.3"  marker-end="url(#a)"/>
+<text x="211" y="333" text-anchor="middle" font-size="11" fill="#333" paint-order="stroke" stroke="white" stroke-width="3">charts</text>
+<polyline points="380,240 380,155 568,155" fill="none" stroke="#444" stroke-width="1.3"  marker-end="url(#a)"/>
+<text x="450" y="145" text-anchor="middle" font-size="11" fill="#333" paint-order="stroke" stroke="white" stroke-width="3">1. request data</text>
+<polyline points="680,205 680,243" fill="none" stroke="#444" stroke-width="1.3"  marker-end="url(#a)"/>
+<text x="718" y="228" text-anchor="middle" font-size="11" fill="#333" paint-order="stroke" stroke="white" stroke-width="3">2. metrics</text>
+<polyline points="485,270 568,270" fill="none" stroke="#444" stroke-width="1.3"  marker-end="url(#a)"/>
+<text x="526" y="262" text-anchor="middle" font-size="11" fill="#333" paint-order="stroke" stroke="white" stroke-width="3">3. thresholds</text>
+<polyline points="568,320 487,320" fill="none" stroke="#444" stroke-width="1.3"  marker-end="url(#a)"/>
+<text x="526" y="338" text-anchor="middle" font-size="11" fill="#333" paint-order="stroke" stroke="white" stroke-width="3">4. alert log</text>
+<polyline points="680,345 680,398" fill="none" stroke="#444" stroke-width="1.3"  marker-end="url(#a)"/>
+<text x="712" y="375" text-anchor="middle" font-size="11" fill="#333" paint-order="stroke" stroke="white" stroke-width="3">5. alerts</text>
+<polyline points="790,450 853,450" fill="none" stroke="#444" stroke-width="1.3"  marker-end="url(#a)"/>
+<text x="822" y="440" text-anchor="middle" font-size="11" fill="#333" paint-order="stroke" stroke="white" stroke-width="3">6. store</text>
+<polyline points="568,450 380,450 380,352" fill="none" stroke="#444" stroke-width="1.3"  marker-end="url(#a)"/>
+<text x="470" y="468" text-anchor="middle" font-size="11" fill="#333" paint-order="stroke" stroke="white" stroke-width="3">7. incident history</text>
+<polyline points="855,190 820,190 820,295 792,295" fill="none" stroke="#444" stroke-width="1.3" stroke-dasharray="5 4" marker-end="url(#a)"/>
+<text x="842" y="250" text-anchor="middle" font-size="11" fill="#333" paint-order="stroke" stroke="white" stroke-width="3">tests</text>
+<text x="245" y="560" font-size="12" fill="#555">Data flow: the dashboard asks for metrics (1), the alert engine checks them against the thresholds (2–3),</text>
+<text x="245" y="577" font-size="12" fill="#555">alerts go back to the dashboard (4) and become incidents (5) stored in SQLite (6) and shown with likely cause and steps (7).</text>
+</svg>
