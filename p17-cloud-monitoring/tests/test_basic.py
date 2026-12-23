@@ -70,3 +70,21 @@ def test_tc6_incident_history_saved(tmp_path):
     assert row["alert"] == "Memory exhaustion"
     assert row["likely_cause"] and row["investigation_steps"]
     assert row["alert"] not in row["likely_cause"]
+
+
+# TC7 - Expected: a threshold of 0 or a non-number (NaN) is rejected.
+def test_tc7_zero_and_nan_thresholds_rejected():
+    for metric, value in [("latency_ms", 0), ("cpu", float("nan"))]:
+        th = default_thresholds()
+        th[metric]["limit"] = value
+        with pytest.raises(ValueError):
+            validate_thresholds(th)
+
+
+# TC8 - Expected: the alert records when the problem ended, and a short
+# simulation (5 minutes) runs without crashing.
+def test_tc8_alert_end_time_and_short_run():
+    alerts = [a for a in detect_alerts(generate_metrics(60, one_problem("cpu_spike"), seed=1, noise_spikes=False))
+              if a["metric"] == "cpu"]
+    assert alerts[0]["start_minute"] == 20 and alerts[0]["end_minute"] == 27  # 8 minutes: 20..27
+    assert len(generate_metrics(5)) == 15

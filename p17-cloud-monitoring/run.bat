@@ -10,12 +10,21 @@ if not defined PY (
   exit /b 1
 )
 %PY% --version
-echo Installing libraries (first time only, may take a few minutes)...
-%PY% -m pip install -q --disable-pip-version-check --no-warn-script-location -r requirements.txt
+rem Install the libraries only once. The file .deps_ok marks that they are installed.
+if exist ".deps_ok" goto run
+echo Installing libraries - first time only, this can take 5-10 minutes. Do not close this window...
+%PY% -m pip install --disable-pip-version-check --no-warn-script-location -r requirements.txt
+if errorlevel 1 (
+  echo Installing the libraries failed. Check the internet connection and run this file again.
+  pause
+  exit /b 1
+)
+echo ok> ".deps_ok"
+:run
 if not exist "%USERPROFILE%\.streamlit\credentials.toml" (
   mkdir "%USERPROFILE%\.streamlit" 2>nul
   > "%USERPROFILE%\.streamlit\credentials.toml" (echo [general]& echo email = "")
 )
-echo Starting the dashboard - the browser will open automatically.
-%PY% -m streamlit run app.py
+echo Starting the dashboard - the browser will open automatically in a few seconds.
+%PY% -m streamlit run app.py --server.fileWatcherType none --browser.gatherUsageStats false
 pause

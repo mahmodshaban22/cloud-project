@@ -5,6 +5,8 @@ Run with:  streamlit run app.py
 Then open the address it prints (usually http://localhost:8501).
 """
 
+import json
+
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
@@ -39,6 +41,7 @@ with st.sidebar:
 
     if st.button("Clear incident history"):
         clear_incidents()
+        st.session_state["just_cleared"] = True  # keep the history empty until something changes
         st.success("Incident history cleared.")
 
 # Invalid input is rejected with a clear message instead of crashing.
@@ -54,9 +57,23 @@ def get_data(minutes, seed):
     return generate_metrics(minutes=int(minutes), seed=int(seed))
 
 
+@st.cache_data
+def get_alerts(minutes, seed, th_key):
+    # Cached: the alerts are only recalculated when the data or thresholds change.
+    return detect_alerts(get_data(minutes, seed), json.loads(th_key))
+
+
 df = get_data(minutes, seed)
-alerts = detect_alerts(df, th)
-new = save_incidents(alerts)
+th_key = json.dumps(th, sort_keys=True)
+alerts = get_alerts(minutes, seed, th_key)
+if st.session_state.pop("just_cleared", False):
+    st.session_state["saved_key"] = (minutes, seed, th_key)
+    st.session_state["new_count"] = 0
+elif st.session_state.get("saved_key") != (minutes, seed, th_key):
+    new = save_incidents(alerts)  # write to the database only when something changed
+    st.session_state["saved_key"] = (minutes, seed, th_key)
+    st.session_state["new_count"] = new
+new = st.session_state.get("new_count", 0)
 
 c1, c2, c3 = st.columns(3)
 c1.metric("Servers monitored", df["server"].nunique())
@@ -75,18 +92,19 @@ for i, metric in enumerate(["cpu", "memory", "latency_ms", "up"]):
                       annotation_text="threshold")
     for a in alerts:
         if a["server"] == server and a["metric"] == metric:
-            fig.add_vrect(x0=a["started_at"], x1=a["detected_at"], fillcolor="red",
-                          opacity=0.15, line_width=0)
+            # Shade the whole problem: from its start until it ended.
+            fig.add_vrect(x0=a["started_at"], x1=a["ended_at"] + pd.Timedelta(minutes=1),
+                          fillcolor="red", opacity=0.15, line_width=0)
     fig.update_layout(title=LABELS[metric], height=280, margin=dict(l=10, r=10, t=40, b=10),
                       showlegend=False)
-    cols[i % 2].plotly_chart(fig, use_container_width=True)
+    cols[i % 2].plotly_chart(fig, width="stretch")
 
 # ---------------- Alert log ----------------
 st.subheader("Alert log")
 if alerts:
     log = pd.DataFrame(alerts)[["detected_at", "server", "alert", "peak_value",
-                                "limit", "duration", "started_at"]]
-    st.dataframe(log, use_container_width=True, hide_index=True)
+                                "limit", "duration", "started_at", "ended_at"]]
+    st.dataframe(log, width="stretch", hide_index=True)
 else:
     st.info("No alerts with the current thresholds.")
 
@@ -97,14 +115,15 @@ if inc.empty:
     st.info("No incidents recorded yet.")
 else:
     st.dataframe(inc[["id", "detected_at", "server", "alert", "peak_value", "status"]],
-                 use_container_width=True, hide_index=True)
+                 width="stretch", hide_index=True)
     for _, row in inc.iterrows():
         with st.expander(f"#{row['id']} - {row['server']} - {row['alert']} ({row['status']})"):
             a, b, c = st.columns(3)
             a.markdown("**1. Alert (what we observed)**")
+            ended = row["ended_at"] if row.get("ended_at") else row["detected_at"]
             a.write(f"{row['alert']}: peak {row['peak_value']} "
                     f"(threshold {row['threshold']}), started {row['started_at']}, "
-                    f"detected {row['detected_at']}.")
+                    f"detected {row['detected_at']}, last seen {ended}.")
             b.markdown("**2. Likely cause (not confirmed)**")
             b.write(row["likely_cause"])
             c.markdown("**3. Investigation steps**")

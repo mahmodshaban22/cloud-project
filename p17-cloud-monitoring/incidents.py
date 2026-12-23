@@ -74,31 +74,47 @@ def init_db(path=DB_PATH):
                 threshold TEXT,
                 started_at TEXT NOT NULL,
                 detected_at TEXT NOT NULL,
+                ended_at TEXT,
                 status TEXT NOT NULL DEFAULT 'Open',
                 likely_cause TEXT,
                 investigation_steps TEXT,
                 UNIQUE(server, metric, started_at)
             )""")
+        # Older databases were created without ended_at: add it if missing.
+        cols = [r[1] for r in con.execute("PRAGMA table_info(incidents)")]
+        if "ended_at" not in cols:
+            con.execute("ALTER TABLE incidents ADD COLUMN ended_at TEXT")
 
 
 def save_incidents(alerts, path=DB_PATH):
-    """Save alerts as incidents. Already-saved incidents are skipped."""
+    """
+    Save alerts as incidents and return how many NEW incidents were added.
+    An incident that is already saved (same server, metric and start time)
+    is not duplicated: only its detection time, end time, peak and threshold
+    are refreshed, and its status is kept.
+    """
     init_db(path)
-    added = 0
     with sqlite3.connect(path) as con:
+        before = con.execute("SELECT COUNT(*) FROM incidents").fetchone()[0]
         for a in alerts:
             info = PLAYBOOK[a["metric"]]
-            cur = con.execute(
-                """INSERT OR IGNORE INTO incidents
+            con.execute(
+                """INSERT INTO incidents
                    (server, metric, alert, peak_value, threshold, started_at,
-                    detected_at, likely_cause, investigation_steps)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    detected_at, ended_at, likely_cause, investigation_steps)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                   ON CONFLICT(server, metric, started_at) DO UPDATE SET
+                     peak_value = excluded.peak_value,
+                     threshold = excluded.threshold,
+                     detected_at = excluded.detected_at,
+                     ended_at = excluded.ended_at""",
                 (a["server"], a["metric"], a["alert"], a["peak_value"],
                  f"{a['limit']} for {a['duration']} min",
                  str(a["started_at"]), str(a["detected_at"]),
+                 str(a.get("ended_at", a["detected_at"])),
                  info["likely_cause"], "\n".join(info["steps"])))
-            added += cur.rowcount
-    return added
+        after = con.execute("SELECT COUNT(*) FROM incidents").fetchone()[0]
+    return after - before
 
 
 def load_incidents(path=DB_PATH):

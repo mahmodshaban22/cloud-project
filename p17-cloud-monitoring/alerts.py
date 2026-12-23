@@ -10,6 +10,7 @@ The likely cause and investigation steps are added later by incidents.py.
 """
 
 import copy
+import math
 
 # limit    = the threshold value
 # duration = consecutive minutes beyond the limit before an alert is raised
@@ -39,7 +40,8 @@ def validate_thresholds(thresholds):
         if metric not in DEFAULT_THRESHOLDS:
             raise ValueError(f"Unknown metric: {metric}")
         limit, duration = rule.get("limit"), rule.get("duration")
-        if not isinstance(limit, (int, float)) or not isinstance(duration, (int, float)):
+        if not isinstance(limit, (int, float)) or not isinstance(duration, (int, float)) \
+                or not math.isfinite(limit) or not math.isfinite(duration):
             raise ValueError(f"{metric}: limit and duration must be numbers")
         if duration < 1 or int(duration) != duration:
             raise ValueError(f"{metric}: duration must be a whole number of minutes (1 or more)")
@@ -47,6 +49,8 @@ def validate_thresholds(thresholds):
             continue  # 'up' is a yes/no metric, its limit is fixed at 0
         if limit < 0:
             raise ValueError(f"{metric}: threshold cannot be negative")
+        if limit == 0:
+            raise ValueError(f"{metric}: threshold must be greater than 0")
         if metric in ("cpu", "memory") and not 0 < limit <= 100:
             raise ValueError(f"{metric}: threshold must be between 0 and 100 percent")
     return True
@@ -55,6 +59,8 @@ def validate_thresholds(thresholds):
 def _is_breach(metric, value, limit):
     if metric == "up":
         return value == 0
+    if value is None or value != value:  # no reading (NaN), e.g. while the server is down
+        return False
     return value > limit
 
 
@@ -63,7 +69,9 @@ def detect_alerts(df, thresholds=None):
     Scan the metrics and return a list of alerts (one per problem episode).
 
     Each alert is a dict with: server, metric, alert, start_minute,
-    detected_minute, started_at, detected_at, peak_value, limit, duration.
+    detected_minute, end_minute, started_at, detected_at, ended_at,
+    peak_value, limit, duration. end_minute/ended_at is the last minute
+    the problem was still happening.
     """
     thresholds = thresholds or default_thresholds()
     validate_thresholds(thresholds)
@@ -91,13 +99,18 @@ def detect_alerts(df, thresholds=None):
                             "detected_minute": int(row["minute"]),
                             "started_at": start_row["time"],
                             "detected_at": row["time"],
+                            "end_minute": int(row["minute"]),
+                            "ended_at": row["time"],
                             "peak_value": float(value) if metric != "up" else 0.0,
                             "limit": limit,
                             "duration": duration,
                         })
                         raised = True
-                    elif raised and metric != "up":
-                        alerts[-1]["peak_value"] = float(max(alerts[-1]["peak_value"], value))
+                    elif raised:
+                        alerts[-1]["end_minute"] = int(row["minute"])
+                        alerts[-1]["ended_at"] = row["time"]
+                        if metric != "up":
+                            alerts[-1]["peak_value"] = float(max(alerts[-1]["peak_value"], value))
                 else:
                     streak, raised = 0, False
     return sorted(alerts, key=lambda a: a["detected_minute"])

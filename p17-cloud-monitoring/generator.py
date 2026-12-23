@@ -50,9 +50,11 @@ def _apply_scenario(reading, scenario, minute, rng):
     elif kind == "high_latency":
         reading["latency_ms"] = round(rng.uniform(600, 950), 1)
     elif kind == "downtime":
+        # The server is down, so no CPU, memory or latency reading arrives.
         reading["up"] = 0
-        reading["cpu"] = 0.0
-        reading["latency_ms"] = 0.0
+        reading["cpu"] = None
+        reading["memory"] = None
+        reading["latency_ms"] = None
     return reading
 
 
@@ -73,7 +75,7 @@ def generate_metrics(minutes=120, scenarios=None, seed=42, noise_spikes=True,
     # Short noise spikes (1-2 minutes above 90% CPU). A good alert engine
     # ignores them because they do not last long enough.
     spikes = set()
-    if noise_spikes:
+    if noise_spikes and minutes >= 10:
         for server in SERVERS:
             for _ in range(2):
                 m = rng.randint(5, minutes - 3)
