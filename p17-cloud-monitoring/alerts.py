@@ -64,9 +64,23 @@ def _is_breach(metric, value, limit):
     return value > limit
 
 
-def detect_alerts(df, thresholds=None):
+def rules_for(server, thresholds, server_limits=None):
+    """
+    Rules for one server: the common thresholds, with its own limits on top.
+    Example: server_limits = {"db-01": {"memory": 95}} because a database
+    server normally uses more memory than a web server.
+    """
+    rules = copy.deepcopy(thresholds)
+    for metric, limit in (server_limits or {}).get(server, {}).items():
+        rules[metric]["limit"] = limit
+    validate_thresholds(rules)
+    return rules
+
+
+def detect_alerts(df, thresholds=None, server_limits=None):
     """
     Scan the metrics and return a list of alerts (one per problem episode).
+    server_limits (optional) gives some servers their own limits.
 
     Each alert is a dict with: server, metric, alert, start_minute,
     detected_minute, end_minute, started_at, detected_at, ended_at,
@@ -79,7 +93,7 @@ def detect_alerts(df, thresholds=None):
 
     for server, rows in df.sort_values("minute").groupby("server"):
         rows = rows.reset_index(drop=True)
-        for metric, rule in thresholds.items():
+        for metric, rule in rules_for(server, thresholds, server_limits).items():
             limit, duration = rule["limit"], int(rule["duration"])
             streak_start, streak, raised, peak = None, 0, False, None
             for i, row in rows.iterrows():

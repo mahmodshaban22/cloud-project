@@ -89,32 +89,38 @@ def init_db(path=DB_PATH):
 def save_incidents(alerts, path=DB_PATH):
     """
     Save alerts as incidents and return how many NEW incidents were added.
-    An incident that is already saved (same server, metric and start time)
-    is not duplicated: only its detection time, end time, peak and threshold
-    are refreshed, and its status is kept.
+    If the same problem is already saved (same server and metric, overlapping
+    time), it is updated instead of duplicated, and its status is kept. This
+    happens when the user changes a threshold and the start time moves.
     """
     init_db(path)
+    new = 0
     with sqlite3.connect(path) as con:
-        before = con.execute("SELECT COUNT(*) FROM incidents").fetchone()[0]
         for a in alerts:
-            info = PLAYBOOK[a["metric"]]
-            con.execute(
-                """INSERT INTO incidents
-                   (server, metric, alert, peak_value, threshold, started_at,
-                    detected_at, ended_at, likely_cause, investigation_steps)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                   ON CONFLICT(server, metric, started_at) DO UPDATE SET
-                     peak_value = excluded.peak_value,
-                     threshold = excluded.threshold,
-                     detected_at = excluded.detected_at,
-                     ended_at = excluded.ended_at""",
-                (a["server"], a["metric"], a["alert"], a["peak_value"],
-                 f"{a['limit']} for {a['duration']} min",
-                 str(a["started_at"]), str(a["detected_at"]),
-                 str(a.get("ended_at", a["detected_at"])),
-                 info["likely_cause"], "\n".join(info["steps"])))
-        after = con.execute("SELECT COUNT(*) FROM incidents").fetchone()[0]
-    return after - before
+            started, detected = str(a["started_at"]), str(a["detected_at"])
+            ended = str(a.get("ended_at", a["detected_at"]))
+            threshold = f"{a['limit']} for {a['duration']} min"
+            old = con.execute(
+                """SELECT id FROM incidents WHERE server = ? AND metric = ?
+                   AND started_at <= ? AND COALESCE(ended_at, detected_at) >= ?
+                   ORDER BY started_at""",
+                (a["server"], a["metric"], ended, started)).fetchone()
+            if old:
+                con.execute(
+                    """UPDATE OR REPLACE incidents SET peak_value = ?, threshold = ?,
+                       started_at = ?, detected_at = ?, ended_at = ? WHERE id = ?""",
+                    (a["peak_value"], threshold, started, detected, ended, old[0]))
+            else:
+                info = PLAYBOOK[a["metric"]]
+                con.execute(
+                    """INSERT INTO incidents
+                       (server, metric, alert, peak_value, threshold, started_at,
+                        detected_at, ended_at, likely_cause, investigation_steps)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (a["server"], a["metric"], a["alert"], a["peak_value"], threshold,
+                     started, detected, ended, info["likely_cause"], "\n".join(info["steps"])))
+                new += 1
+    return new
 
 
 def load_incidents(path=DB_PATH):

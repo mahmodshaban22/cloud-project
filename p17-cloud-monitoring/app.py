@@ -1,5 +1,5 @@
 """
-app.py - Monitoring dashboard (owner: Mohammed Alfreihat)
+app.py - Monitoring dashboard (owner: Mahmod Shaban, team leader)
 
 Run with:  streamlit run app.py
 Then open the address it prints (usually http://localhost:8501).
@@ -11,13 +11,14 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from alerts import default_thresholds, detect_alerts, validate_thresholds
+from alerts import default_thresholds, detect_alerts, rules_for, validate_thresholds
 from generator import SERVERS, generate_metrics
 from incidents import clear_incidents, load_incidents, save_incidents, update_status
+from report import build_report, uptime_summary
 
 st.set_page_config(page_title="P17 Cloud Monitoring", layout="wide")
 st.title("Cloud Monitoring and Incident Dashboard")
-st.caption("Prototype - synthetic data for fictional servers (simulation mode).")
+st.caption("Synthetic data for fictional servers (simulation mode).")
 
 LABELS = {"cpu": "CPU (%)", "memory": "Memory (%)", "latency_ms": "Latency (ms)", "up": "Uptime (1 = up)"}
 
@@ -39,6 +40,14 @@ with st.sidebar:
     th["latency_ms"]["duration"] = st.number_input("Latency duration (min)", value=int(th["latency_ms"]["duration"]), step=1)
     th["up"]["duration"] = st.number_input("Downtime duration (min)", value=int(th["up"]["duration"]), step=1)
 
+    server_limits = {}
+    if st.checkbox("Separate memory limit for db-01",
+                   help="A database server normally uses more memory than a web server."):
+        server_limits["db-01"] = {"memory": st.number_input("db-01 memory limit (%)", value=95.0, step=1.0)}
+
+    st.header("Service level")
+    sla = st.number_input("Uptime target (%)", 0.0, 100.0, 99.9, step=0.1)
+
     if st.button("Clear incident history"):
         clear_incidents()
         st.session_state["just_cleared"] = True  # keep the history empty until something changes
@@ -47,6 +56,8 @@ with st.sidebar:
 # Invalid input is rejected with a clear message instead of crashing.
 try:
     validate_thresholds(th)
+    for name in server_limits:
+        rules_for(name, th, server_limits)
 except ValueError as err:
     st.error(f"Invalid threshold: {err}")
     st.stop()
@@ -60,11 +71,11 @@ def get_data(minutes, seed):
 @st.cache_data
 def get_alerts(minutes, seed, th_key):
     # Cached: the alerts are only recalculated when the data or thresholds change.
-    return detect_alerts(get_data(minutes, seed), json.loads(th_key))
+    return detect_alerts(get_data(minutes, seed), *json.loads(th_key))
 
 
 df = get_data(minutes, seed)
-th_key = json.dumps(th, sort_keys=True)
+th_key = json.dumps([th, server_limits], sort_keys=True)
 alerts = get_alerts(minutes, seed, th_key)
 if st.session_state.pop("just_cleared", False):
     st.session_state["saved_key"] = (minutes, seed, th_key)
@@ -83,12 +94,13 @@ c3.metric("New incidents saved", new)
 # ---------------- Charts ----------------
 server = st.selectbox("Server", SERVERS)
 sdf = df[df["server"] == server]
+rules = rules_for(server, th, server_limits)
 cols = st.columns(2)
 for i, metric in enumerate(["cpu", "memory", "latency_ms", "up"]):
     fig = go.Figure()
     fig.add_trace(go.Scatter(x=sdf["time"], y=sdf[metric], mode="lines", name=LABELS[metric]))
     if metric != "up":
-        fig.add_hline(y=th[metric]["limit"], line_dash="dash", line_color="red",
+        fig.add_hline(y=rules[metric]["limit"], line_dash="dash", line_color="red",
                       annotation_text="threshold")
     for a in alerts:
         if a["server"] == server and a["metric"] == metric:
@@ -98,6 +110,11 @@ for i, metric in enumerate(["cpu", "memory", "latency_ms", "up"]):
     fig.update_layout(title=LABELS[metric], height=280, margin=dict(l=10, r=10, t=40, b=10),
                       showlegend=False)
     cols[i % 2].plotly_chart(fig, width="stretch")
+
+# ---------------- Service level (SLA) ----------------
+st.subheader("Service level")
+uptime = uptime_summary(df, sla)
+st.dataframe(uptime, width="stretch", hide_index=True)
 
 # ---------------- Alert log ----------------
 st.subheader("Alert log")
@@ -135,3 +152,7 @@ else:
             if status != row["status"]:
                 update_status(int(row["id"]), status)
                 st.rerun()
+
+    # ---------------- Incident report ----------------
+    st.download_button("Download incident report", build_report(load_incidents(), uptime),
+                       file_name="incident_report.html", mime="text/html")

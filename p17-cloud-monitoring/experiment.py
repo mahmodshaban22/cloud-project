@@ -78,6 +78,122 @@ def our_system(df, scenarios):
     return detected, delays, false_alerts
 
 
+def cloudwatch_basic(df):
+    """
+    Reference solution: simulation of an Amazon CloudWatch alarm with EC2
+    basic monitoring, built from the AWS documentation (not a real AWS run).
+      - CPU, memory, latency: one data point = average of 5 minutes, and
+        the alarm starts when one data point is above the limit.
+      - Server down: status checks every minute, 2 failed checks in a row.
+    The limits are the same as ours. The result has the same form as our alerts.
+    """
+    th, out = default_thresholds(), []
+    for server, rows in df.groupby("server"):
+        rows = rows.sort_values("minute")
+        for metric in ("cpu", "memory", "latency_ms"):
+            alarm = None
+            for period, values in rows.groupby(rows["minute"] // 5)[metric]:
+                mean = values.mean()  # missing readings are ignored
+                if mean > th[metric]["limit"]:
+                    if alarm is None:
+                        alarm = {"server": server, "metric": metric, "start_minute": period * 5,
+                                 "detected_minute": period * 5 + 4}
+                        out.append(alarm)
+                    alarm["end_minute"] = period * 5 + 4
+                else:
+                    alarm = None
+    down = {"up": th["up"]}
+    return out + [a for a in detect_alerts(df, down)]
+
+
+def score(alerts, scenarios):
+    """Detected count, delays and false alerts. An alert matches a problem on
+    the same server and metric if their times overlap."""
+    delays, used = [], set()
+    for sc in scenarios:
+        end = sc["start"] + sc["duration"]
+        for i, a in enumerate(alerts):
+            if (i not in used and a["server"] == sc["server"] and a["metric"] == TYPES[sc["type"]]
+                    and a["start_minute"] < end and a["end_minute"] >= sc["start"]):
+                delays.append(a["detected_minute"] - sc["start"])
+                used.add(i)
+                break
+    return len(delays), delays, len(alerts) - len(used)
+
+
+def reference_comparison():
+    """Same 50 runs: our rule against the simulated CloudWatch alarm."""
+    rng = random.Random(2026)
+    res = {n: {"found": {t: 0 for t in TYPES}, "delays": [], "false": 0} for n in ("cw", "ours")}
+    total = {t: 0 for t in TYPES}
+    for run in range(RUNS):
+        scenarios = random_scenarios(rng)
+        manual_baseline(scenarios, rng)  # keeps the random sequence identical to main()
+        df = generate_metrics(minutes=MINUTES, scenarios=scenarios, seed=run)
+        normal = generate_metrics(minutes=MINUTES, scenarios=[], seed=1000 + run)
+        for sc in scenarios:
+            total[sc["type"]] += 1
+        for name, detect in (("cw", cloudwatch_basic), ("ours", detect_alerts)):
+            for sc_type in TYPES:
+                part = [s for s in scenarios if s["type"] == sc_type]
+                alerts = [a for a in detect(df) if a["metric"] == TYPES[sc_type]]
+                n, delays, false = score(alerts, part)
+                res[name]["found"][sc_type] += n
+                res[name]["delays"] += delays
+                res[name]["false"] += false
+            res[name]["false"] += len(detect(normal))
+    print("\nOur rule vs a simulated CloudWatch alarm (EC2 basic monitoring, 5-minute averages)\n")
+    print("| Measure | CloudWatch rule (simulated) | Our system |")
+    print("| --- | --- | --- |")
+    cw, ours = res["cw"], res["ours"]
+    for t in TYPES:
+        print(f"| {t} detected | {cw['found'][t]} / {total[t]} | {ours['found'][t]} / {total[t]} |")
+    print(f"| All problems detected | {sum(cw['found'].values())} / {sum(total.values())} "
+          f"| {sum(ours['found'].values())} / {sum(total.values())} |")
+    print(f"| Average detection delay (min) | {statistics.mean(cw['delays']):.1f} | {statistics.mean(ours['delays']):.1f} |")
+    print(f"| Longest detection delay (min) | {max(cw['delays'])} | {max(ours['delays'])} |")
+    print(f"| False alerts (all runs) | {cw['false']} | {ours['false']} |")
+
+
+def duration_sweep(durations=(1, 2, 3, 5, 8)):
+    """
+    Effect of the CPU duration rule: a short duration detects faster but
+    raises false alerts on noise; a long one misses short problems.
+    Uses the same 50 runs as the main experiment.
+    """
+    rng = random.Random(2026)
+    runs = []
+    for run in range(RUNS):
+        scenarios = random_scenarios(rng)
+        manual_baseline(scenarios, rng)  # keeps the random sequence identical to main()
+        runs.append((scenarios,
+                     generate_metrics(minutes=MINUTES, scenarios=scenarios, seed=run),
+                     generate_metrics(minutes=MINUTES, scenarios=[], seed=1000 + run)))
+
+    print("\nEffect of the CPU duration rule (CPU problems only)\n")
+    print("| CPU duration (min) | CPU problems detected | Average delay (min) | False alerts in normal runs |")
+    print("| --- | --- | --- | --- |")
+    for d in durations:
+        th = default_thresholds()
+        th["cpu"]["duration"] = d
+        found, total, delays, false = 0, 0, [], 0
+        for scenarios, df, normal in runs:
+            alerts = [a for a in detect_alerts(df, th) if a["metric"] == "cpu"]
+            for sc in scenarios:
+                if sc["type"] != "cpu_spike":
+                    continue
+                total += 1
+                end = sc["start"] + sc["duration"]
+                hits = [a for a in alerts if a["server"] == sc["server"]
+                        and a["start_minute"] < end and a["end_minute"] >= sc["start"]
+                        and a["detected_minute"] >= sc["start"]]
+                if hits:
+                    found += 1
+                    delays.append(hits[0]["detected_minute"] - sc["start"])
+            false += len(detect_alerts(normal, th))
+        print(f"| {d} | {found} / {total} | {statistics.mean(delays):.1f} | {false} |")
+
+
 def main():
     rng = random.Random(2026)
     totals = {"problems": 0, "sys_det": 0, "man_det": 0, "sys_false": 0}
@@ -122,3 +238,5 @@ def main():
 
 if __name__ == "__main__":
     main()
+    reference_comparison()
+    duration_sweep()
