@@ -148,6 +148,13 @@ def test_tc13_threshold_change_updates_incident(tmp_path):
 def test_tc14_uptime_and_report(tmp_path):
     db, df = str(tmp_path / "test.db"), generate_metrics()
     up = uptime_summary(df).set_index("server")
+     #TC15 - Expected: raising the latency limit to 800 removes the latency alert.
+def test_tc15_latency_limit_change():
+ df = generate_metrics()
+ th = default_thresholds()
+ assert any(a["metric"] == "latency_ms" for a in detect_alerts(df, th))
+ th["latency_ms"]["limit"] = 800
+ assert not any(a["metric"] == "latency_ms" for a in detect_alerts(df, th))
     assert up.loc["web-01", "minutes_down"] == 4 and up.loc["web-01", "uptime_%"] == 96.67
     assert up.loc["web-01", "target_met"] == "No" and up.loc["db-01", "target_met"] == "Yes"
     save_incidents(detect_alerts(df), db)
