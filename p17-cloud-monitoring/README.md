@@ -21,7 +21,7 @@ Simulation mode: all metrics are synthetic, for fictional servers. No real serve
 | `app.py` | Streamlit dashboard and charts | Mahmod Shaban |
 | `report.py` | Uptime summary and downloadable incident report | Mariam Adous |
 | `experiment.py` | Comparison with the manual baseline and a simulated CloudWatch alarm | Mahmod Shaban |
-| `tests/test_basic.py` | 14 test cases | Raneem Alquran |
+| `tests/test_basic.py` | 15 test cases | Raneem Alquran |
 
 Mohammed Alfreihat checks the dashboard by hand and presents the CPU chart.
 
